@@ -18,9 +18,11 @@ Endereços reais ficam só no Environment do Easypanel (`EMAIL_CONTAS`). Este re
 
 ## O que precisa ser autorizado (uma vez)
 
-São 3 locatários (Kas, Kamex, WTA). A mesma TI administra os três.
+São 3 locatários (WTA, Kamex, Kas). A mesma TI administra os três.
+**Ordem decidida pelo Thiago:** WTA, depois Kamex, depois Gmail pessoal e, só na última etapa, Kas.
+Nenhuma conta é conectada sem a autorização dele. Faça os passos 2 a 5 uma empresa por vez.
 
-### 1. Criar o app da Ana (uma vez, no locatário da Kas, a empresa principal)
+### 1. Criar o app da Ana (uma vez, no locatário da WTA, a primeira a integrar)
 
 Entra admin center > Identidade > Aplicativos > Registros de aplicativo > Novo registro
 - Nome: `Ana - leitura de e-mail`
@@ -32,7 +34,7 @@ Entra admin center > Identidade > Aplicativos > Registros de aplicativo > Novo r
 
 ### 2. Consentimento do administrador em cada locatário (dá para fazer pelo celular)
 
-Um administrador de cada empresa abre o link abaixo, entra com a conta de admin daquela empresa
+Quando o Thiago autorizar aquela empresa, um administrador dela abre o link abaixo, entra com a conta de admin daquela empresa
 e toca em **Aceitar**. Isso só cria o app no locatário, sem acesso a e-mail ainda.
 
 ```
@@ -63,7 +65,9 @@ Referência: https://learn.microsoft.com/Exchange/permissions-exo/application-rb
 ```
 MS_CLIENT_ID=<ID-do-aplicativo>
 MS_CLIENT_SECRET=<valor-do-segredo>
-EMAIL_CONTAS=[{"apelido":"wta","endereco":"<email-wta>","empresa":"WTA Logistics"},{"apelido":"kamex","endereco":"<email-kamex>","empresa":"Kamex Trading"},{"apelido":"kas","endereco":"<email-kas>","empresa":"Kas Agenciamentos"}]
+# Etapa 1, só WTA:
+EMAIL_CONTAS=[{"apelido":"wta","endereco":"<email-wta>","empresa":"WTA Logistics"}]
+# Etapas seguintes: acrescente a Kamex e, por último, a Kas, sempre nesta ordem.
 ```
 
 Ordem pedida pelo Thiago: WTA, Kamex, Pessoal (Gmail, próxima etapa), Kas.
