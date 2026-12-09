@@ -68,3 +68,16 @@ export function emSilencio(agora: Date, inicio = 19, fim = 8): boolean {
   if (feriadosNacionais(ano).includes(chaveData(ano, mes, dia))) return true;
   return inicio < fim ? hora >= inicio && hora < fim : hora >= inicio || hora < fim;
 }
+
+/** Dia útil em São Paulo: não é sábado, domingo nem feriado nacional. */
+export function diaUtil(agora: Date): boolean {
+  const { ano, mes, dia, diaSemana } = parteSP(agora);
+  if (diaSemana === 'Sat' || diaSemana === 'Sun') return false;
+  return !feriadosNacionais(ano).includes(chaveData(ano, mes, dia));
+}
+
+/** Data local de São Paulo, 'AAAA-MM-DD'. */
+export function dataSP(agora: Date): string {
+  const { ano, mes, dia } = parteSP(agora);
+  return chaveData(ano, mes, dia);
+}

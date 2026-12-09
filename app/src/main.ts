@@ -13,10 +13,13 @@ import { registrarUsoSeguro, gastoDoMes, situacaoLimite } from './uso-ia.js';
 import { analisarConversa, perguntarEspecialista } from './especialista.js';
 import { baseDaEmpresa, carregarBloco, exemplosDaEmpresa, nomeDaEmpresa, transacaoDoEspecialista } from './especialista-dados.js';
 import { avisarUrgente, cicloAna, type DepsAna } from './ana.js';
+import { enviarResumoDoDia } from './resumo.js';
 import { demandasAbertasDaConversa } from './demandas.js';
 import {
   agendarClassificacao,
   agendarCicloAna,
+  agendarResumo,
+  removerResumo,
   criarFila,
   criarWorker,
   FILA_ANA,
@@ -202,14 +205,26 @@ workerComandos?.on('failed', (job, erro) =>
 const filaAna = comandosLigados ? criarFila(FILA_ANA, config.REDIS_URL) : null;
 if (filaAna) {
   await agendarCicloAna(filaAna);
+  // Resumo executivo do dia (só para o Thiago, sem IA): RESUMO_HORARIO vazio desliga.
+  if (config.RESUMO_HORARIO) {
+    await agendarResumo(filaAna, config.RESUMO_HORARIO);
+    console.log(`Resumo executivo ligado: dias úteis às ${config.RESUMO_HORARIO}`);
+  } else {
+    await removerResumo(filaAna);
+  }
 } else {
-  // Desligado: remove o agendador de uma subida anterior, senão os jobs se acumulam no Redis sem worker.
+  // Desligado: remove os agendadores de uma subida anterior, senão os jobs se acumulam no Redis sem worker.
   const filaAntiga = criarFila(FILA_ANA, config.REDIS_URL);
   await removerCicloAna(filaAntiga);
+  await removerResumo(filaAntiga);
   await filaAntiga.close();
 }
 const workerAna = comandosLigados
-  ? criarWorker(FILA_ANA, config.REDIS_URL, 1, async () => {
+  ? criarWorker(FILA_ANA, config.REDIS_URL, 1, async (job) => {
+      if (job.name === 'resumo') {
+        if (await enviarResumoDoDia(depsAna)) console.log('Resumo executivo enviado');
+        return;
+      }
       const n = await cicloAna(depsAna);
       if (n) console.log(`Ana avisou ${n} pedidos`);
     })

@@ -66,6 +66,8 @@ MS_CLIENT_SECRET=<valor-do-segredo>
 EMAIL_CONTAS=[{"apelido":"wta","endereco":"<email-wta>","empresa":"WTA Logistics"},{"apelido":"kamex","endereco":"<email-kamex>","empresa":"Kamex Trading"},{"apelido":"kas","endereco":"<email-kas>","empresa":"Kas Agenciamentos"}]
 ```
 
+Ordem pedida pelo Thiago: WTA, Kamex, Pessoal (Gmail, próxima etapa), Kas.
+
 `locatario` é opcional em cada conta: sem ele, usa o domínio do endereço. Use o ID do locatário
 se o domínio do e-mail não for o domínio principal do Entra.
 

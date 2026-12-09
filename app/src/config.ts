@@ -60,6 +60,12 @@ const esquema = z.object({
   SILENCIO_INICIO: z.coerce.number().int().min(0).max(23).default(19),
   SILENCIO_FIM: z.coerce.number().int().min(0).max(23).default(8),
   CLASSIFICADOR_CONCORRENCIA: z.coerce.number().int().positive().default(2),
+  // Resumo executivo diário pelo WhatsApp (dias úteis, São Paulo). Vazio = desligado. Precisa de DONO_WHATSAPP.
+  RESUMO_HORARIO: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? '07:30' : v.trim() || undefined))
+    .refine((v) => v === undefined || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), 'use HH:MM, ex.: 07:30'),
   // E-mail Microsoft 365 SOMENTE LEITURA. Sem as três variáveis, a leitura fica desligada.
   MS_CLIENT_ID: z.string().optional().transform((v) => v?.trim() || undefined),
   MS_CLIENT_SECRET: z.string().optional().transform((v) => v?.trim() || undefined),

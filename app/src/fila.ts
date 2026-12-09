@@ -90,3 +90,19 @@ export async function agendarLeituraEmail(fila: Pick<Queue, 'upsertJobScheduler'
 export async function removerLeituraEmail(fila: Pick<Queue, 'removeJobScheduler'>) {
   await fila.removeJobScheduler(AGENDADOR_EMAIL);
 }
+
+const AGENDADOR_RESUMO = 'resumo';
+
+/** Resumo executivo em dias de semana no horário dado ("HH:MM", São Paulo). Feriados são pulados no envio. */
+export async function agendarResumo(fila: Pick<Queue, 'upsertJobScheduler'>, horario: string) {
+  const [hora, minuto] = horario.split(':').map(Number);
+  await fila.upsertJobScheduler(
+    AGENDADOR_RESUMO,
+    { pattern: `${minuto} ${hora} * * 1-5`, tz: 'America/Sao_Paulo' },
+    { name: 'resumo' },
+  );
+}
+
+export async function removerResumo(fila: Pick<Queue, 'removeJobScheduler'>) {
+  await fila.removeJobScheduler(AGENDADOR_RESUMO);
+}

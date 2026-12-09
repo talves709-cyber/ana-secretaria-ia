@@ -64,3 +64,11 @@ describe('EMAIL_CONTAS (Microsoft 365 somente leitura)', () => {
     expect(() => lerConfig({ ...BASE, EMAIL_CONTAS: JSON.stringify([CONTA, CONTA]) })).toThrow(/repetidos/);
   });
 });
+
+describe('RESUMO_HORARIO', () => {
+  it('padrão 07:30, vazio desliga, formato errado é recusado', () => {
+    expect(lerConfig(BASE).RESUMO_HORARIO).toBe('07:30');
+    expect(lerConfig({ ...BASE, RESUMO_HORARIO: '' }).RESUMO_HORARIO).toBeUndefined();
+    expect(() => lerConfig({ ...BASE, RESUMO_HORARIO: '7h30' })).toThrow(/RESUMO_HORARIO/);
+  });
+});
