@@ -7,6 +7,23 @@ const segredo = (minimo: number) =>
     .min(minimo, `precisa de pelo menos ${minimo} caracteres`)
     .refine((v) => !v.startsWith('troque-'), 'ainda está com o valor de exemplo; troque no .env');
 
+/** Uma caixa de e-mail que a Ana lê. A ordem da lista é a ordem de leitura. */
+const contasEmail = z
+  .array(
+    z.object({
+      apelido: z.string().regex(/^[a-z0-9_-]+$/, 'use minúsculas, números, - ou _'),
+      endereco: z.string().email(),
+      // Nome exato da empresa no cadastro (ex.: "WTA Logistics"); vazio = sem empresa (pessoal decide depois).
+      empresa: z.string().optional(),
+      // Tenant do Entra; se vazio, usa o domínio do endereço.
+      locatario: z.string().optional(),
+      tipo: z.literal('microsoft365').default('microsoft365'),
+    }),
+  )
+  .refine((l) => new Set(l.map((c) => c.apelido)).size === l.length, 'apelidos repetidos');
+
+export type ContaEmailConfig = z.infer<typeof contasEmail>[number];
+
 const esquema = z.object({
   PORT: z.coerce.number().default(3100),
   DATABASE_URL: z.string().min(1),
@@ -43,12 +60,37 @@ const esquema = z.object({
   SILENCIO_INICIO: z.coerce.number().int().min(0).max(23).default(19),
   SILENCIO_FIM: z.coerce.number().int().min(0).max(23).default(8),
   CLASSIFICADOR_CONCORRENCIA: z.coerce.number().int().positive().default(2),
+  // E-mail Microsoft 365 SOMENTE LEITURA. Sem as três variáveis, a leitura fica desligada.
+  MS_CLIENT_ID: z.string().optional().transform((v) => v?.trim() || undefined),
+  MS_CLIENT_SECRET: z.string().optional().transform((v) => v?.trim() || undefined),
+  EMAIL_CONTAS: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v?.trim()) return [];
+      try {
+        const r = contasEmail.safeParse(JSON.parse(v));
+        if (r.success) return r.data;
+        ctx.addIssue({ code: 'custom', message: r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ') });
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'precisa ser JSON (lista de contas)' });
+      }
+      return z.NEVER;
+    }),
+  EMAIL_INTERVALO_MIN: z.coerce.number().int().min(1).default(5),
+  // Na primeira leitura de cada caixa, busca só os últimos N dias (decisão: 3 meses).
+  EMAIL_HISTORICO_DIAS: z.coerce.number().int().min(1).max(365).default(90),
 }).refine((c) => c.SILENCIO_INICIO !== c.SILENCIO_FIM, {
   path: ['SILENCIO_FIM'],
   message: 'precisa ser diferente de SILENCIO_INICIO',
 });
 
 export type Config = z.infer<typeof esquema>;
+
+/** Leitura de e-mail ligada só com app do Entra configurado e ao menos uma conta. */
+export function emailLigado(c: Config): boolean {
+  return Boolean(c.MS_CLIENT_ID && c.MS_CLIENT_SECRET && c.EMAIL_CONTAS.length > 0);
+}
 
 export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const resultado = esquema.safeParse(env);

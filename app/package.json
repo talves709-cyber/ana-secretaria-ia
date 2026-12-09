@@ -14,7 +14,8 @@
     "instancia:criar": "tsx scripts/criar-instancia.ts",
     "qrcode": "tsx scripts/qrcode.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "email:testar": "tsx scripts/testar-microsoft.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.2.0",

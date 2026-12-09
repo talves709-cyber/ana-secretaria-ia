@@ -39,3 +39,28 @@ describe('SILENCIO_INICIO e SILENCIO_FIM', () => {
     expect(lerConfig({ ...BASE, SILENCIO_INICIO: '0', SILENCIO_FIM: '6' })).toMatchObject({ SILENCIO_INICIO: 0, SILENCIO_FIM: 6 });
   });
 });
+
+describe('EMAIL_CONTAS (Microsoft 365 somente leitura)', () => {
+  const CONTA = { apelido: 'wta', endereco: 'dono@wta.exemplo', empresa: 'WTA Logistics' };
+
+  it('sem configuração, a leitura fica desligada', async () => {
+    const { emailLigado } = await import('../src/config.js');
+    const c = lerConfig(BASE);
+    expect(c.EMAIL_CONTAS).toEqual([]);
+    expect(emailLigado(c)).toBe(false);
+  });
+
+  it('liga com app do Entra e ao menos uma conta', async () => {
+    const { emailLigado } = await import('../src/config.js');
+    const c = lerConfig({ ...BASE, MS_CLIENT_ID: 'id', MS_CLIENT_SECRET: 'seg', EMAIL_CONTAS: JSON.stringify([CONTA]) });
+    expect(c.EMAIL_CONTAS).toEqual([{ ...CONTA, tipo: 'microsoft365' }]);
+    expect(c.EMAIL_HISTORICO_DIAS).toBe(90);
+    expect(emailLigado(c)).toBe(true);
+  });
+
+  it('recusa JSON inválido, e-mail inválido e apelido repetido', () => {
+    expect(() => lerConfig({ ...BASE, EMAIL_CONTAS: '[{' })).toThrow(/EMAIL_CONTAS/);
+    expect(() => lerConfig({ ...BASE, EMAIL_CONTAS: JSON.stringify([{ ...CONTA, endereco: 'x' }]) })).toThrow(/EMAIL_CONTAS/);
+    expect(() => lerConfig({ ...BASE, EMAIL_CONTAS: JSON.stringify([CONTA, CONTA]) })).toThrow(/repetidos/);
+  });
+});
