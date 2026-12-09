@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRAPH_BASE, GraphSomenteLeitura } from '../src/graph.js';
+import { GRAPH_BASE, GraphSomenteLeitura, tokenDeAplicativo } from '../src/graph.js';
 
 type Chamada = { url: string; init?: RequestInit };
 
@@ -13,17 +13,20 @@ function falso(respostas: Array<{ status?: number; json: unknown; headers?: Reco
   return { f, chamadas };
 }
 
+const novo = (f: typeof fetch) =>
+  new GraphSomenteLeitura({ obterToken: tokenDeAplicativo({ clientId: 'c', clientSecret: 's', fetch: f }), fetch: f });
+
 const TOKEN = { json: { access_token: 't1', expires_in: 3600 } };
 
 describe('GraphSomenteLeitura', () => {
   it('não tem nenhum método de escrita', () => {
     const metodos = Object.getOwnPropertyNames(GraphSomenteLeitura.prototype);
-    expect(metodos.sort()).toEqual(['constructor', 'get', 'lerDelta', 'token'].sort());
+    expect(metodos.sort()).toEqual(['constructor', 'get', 'lerDelta'].sort());
   });
 
   it('pede token por locatário e guarda em cache', async () => {
     const { f, chamadas } = falso([TOKEN, { json: { a: 1 } }, { json: { a: 2 } }]);
-    const g = new GraphSomenteLeitura({ clientId: 'c', clientSecret: 's', fetch: f });
+    const g = novo(f);
     await g.get('exemplo.com.br', `${GRAPH_BASE}/users/x/mailFolders/inbox`);
     await g.get('exemplo.com.br', `${GRAPH_BASE}/users/x/mailFolders/inbox`);
     expect(chamadas.map((c) => c.init?.method)).toEqual(['POST', 'GET', 'GET']);
@@ -34,20 +37,19 @@ describe('GraphSomenteLeitura', () => {
 
   it('recusa URL fora do Graph (o token não vaza)', async () => {
     const { f, chamadas } = falso([TOKEN]);
-    const g = new GraphSomenteLeitura({ clientId: 'c', clientSecret: 's', fetch: f });
+    const g = novo(f);
     await expect(g.get('x', 'https://outro.site/users')).rejects.toThrow(/fora do Graph/);
     expect(chamadas).toHaveLength(0);
   });
 
   it('erro de login traz o código AADSTS', async () => {
     const { f } = falso([{ status: 400, json: { error: 'unauthorized_client', error_description: 'AADSTS700016: app não encontrado' } }]);
-    const g = new GraphSomenteLeitura({ clientId: 'c', clientSecret: 's', fetch: f });
-    await expect(g.token('wta')).rejects.toMatchObject({ codigo: 'AADSTS700016' });
+    await expect(tokenDeAplicativo({ clientId: 'c', clientSecret: 's', fetch: f })('wta')).rejects.toMatchObject({ codigo: 'AADSTS700016' });
   });
 
   it('erro do Graph traz o código e o tempo de espera em 429', async () => {
     const { f } = falso([TOKEN, { status: 429, json: { error: { code: 'TooManyRequests', message: 'calma' } }, headers: { 'retry-after': '30' } }]);
-    const g = new GraphSomenteLeitura({ clientId: 'c', clientSecret: 's', fetch: f });
+    const g = novo(f);
     await expect(g.get('x', `${GRAPH_BASE}/me`)).rejects.toThrow(/429 TooManyRequests.*30s/);
   });
 
@@ -57,7 +59,7 @@ describe('GraphSomenteLeitura', () => {
       { json: { value: [{ id: '1' }], '@odata.nextLink': `${GRAPH_BASE}/p2` } },
       { json: { value: [{ id: '2' }], '@odata.deltaLink': `${GRAPH_BASE}/d` } },
     ]);
-    const g = new GraphSomenteLeitura({ clientId: 'c', clientSecret: 's', fetch: f });
+    const g = novo(f);
     const ids: string[] = [];
     for await (const p of g.lerDelta('x', `${GRAPH_BASE}/p1`)) ids.push(...p.value.map((m) => m.id));
     expect(ids).toEqual(['1', '2']);

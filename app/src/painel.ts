@@ -95,7 +95,7 @@ export function paginaPainel(r: ResumoDiario): string {
 ${tabela('Precisa de revisão', r.revisao, 'Nada pendente de revisão. 👍')}
 ${tabela('Últimas classificações', r.recentes, 'Nenhuma mensagem classificada ainda.')}
 ${sugestoes}
-<p class="dica"><a href="/painel/pipeline">Pipeline</a> · <a href="/painel/bases">Bases de conhecimento</a> · <a href="/conexao">Ver estado da conexão</a> · atualiza a cada 2 min.</p>`;
+<p class="dica"><a href="/painel/pipeline">Pipeline</a> · <a href="/painel/bases">Bases de conhecimento</a> · <a href="/painel/email">E-mail</a> · <a href="/conexao">Ver estado da conexão</a> · atualiza a cada 2 min.</p>`;
   return pagina(corpo, 120);
 }
 

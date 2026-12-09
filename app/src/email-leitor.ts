@@ -5,6 +5,8 @@ import type { ContaEmailConfig } from './config.js';
 import type { Db } from './db.js';
 import { GraphSomenteLeitura, type EnderecoGraph, type MensagemGraph } from './graph.js';
 
+export type ModoAutenticacao = 'codigo' | 'aplicativo';
+
 /** Pastas lidas: entrada (o que chega) e enviados (para aprender o estilo do Thiago). */
 export const PASTAS_EMAIL = ['inbox', 'sentitems'] as const;
 const TEXTO_MAX = 20_000;
@@ -41,9 +43,11 @@ export async function sincronizarContas(db: Db, contas: ContaEmailConfig[]): Pro
 }
 
 /** Contas ativas na ordem em que foram configuradas. */
-export async function contasAtivas(db: Db, ordem: string[]): Promise<ContaCanal[]> {
+export async function contasAtivas(db: Db, ordem: string[], somenteConectadas = false): Promise<ContaCanal[]> {
   const { rows } = await db.query(
-    `SELECT id, apelido, endereco, locatario, cursores FROM contas_canal WHERE ativo AND tipo = 'microsoft365'`,
+    `SELECT id, apelido, endereco, locatario, cursores FROM contas_canal
+      WHERE ativo AND tipo = 'microsoft365' AND (NOT $1 OR token_cifrado IS NOT NULL)`,
+    [somenteConectadas],
   );
   return rows
     .map((r) => ({ ...r, id: Number(r.id) }) as ContaCanal)
@@ -118,16 +122,17 @@ export async function lerConta(
   db: Db,
   graph: LeitorGraph,
   conta: ContaCanal,
-  opcoes: { historicoDias: number; agora?: Date },
+  opcoes: { historicoDias: number; agora?: Date; modo?: ModoAutenticacao },
 ): Promise<ResultadoLeitura> {
-  const locatario = conta.locatario || conta.endereco.split('@')[1]!;
+  // Modo código: o token é da conta (chave = apelido). Modo aplicativo: do locatário.
+  const chave = opcoes.modo === 'codigo' ? conta.apelido : conta.locatario || conta.endereco.split('@')[1]!;
   const desde = new Date((opcoes.agora ?? new Date()).getTime() - opcoes.historicoDias * 86_400_000);
   let novos = 0;
   try {
     for (const pasta of PASTAS_EMAIL) {
       const url = conta.cursores[pasta] ?? GraphSomenteLeitura.urlDeltaInicial(conta.endereco, pasta, desde);
       let deltaLink: string | undefined;
-      for await (const pagina of graph.lerDelta(locatario, url)) {
+      for await (const pagina of graph.lerDelta(chave, url)) {
         for (const m of pagina.value) if (await gravar(db, conta, pasta, m)) novos++;
         deltaLink = pagina['@odata.deltaLink'] ?? deltaLink;
       }
@@ -154,8 +159,12 @@ export async function lerTodasAsContas(
   graph: LeitorGraph,
   ordem: string[],
   historicoDias: number,
+  modo: ModoAutenticacao = 'aplicativo',
 ): Promise<ResultadoLeitura[]> {
   const resultados: ResultadoLeitura[] = [];
-  for (const conta of await contasAtivas(db, ordem)) resultados.push(await lerConta(db, graph, conta, { historicoDias }));
+  // No modo código, conta que o Thiago ainda não conectou pelo painel fica de fora (não é erro).
+  for (const conta of await contasAtivas(db, ordem, modo === 'codigo')) {
+    resultados.push(await lerConta(db, graph, conta, { historicoDias, modo }));
+  }
   return resultados;
 }

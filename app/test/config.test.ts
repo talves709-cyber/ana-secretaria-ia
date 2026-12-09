@@ -80,3 +80,12 @@ describe('WHATSAPP_ANALISE', () => {
     expect(() => lerConfig({ ...BASE, WHATSAPP_ANALISE: 'sim' })).toThrow(/WHATSAPP_ANALISE/);
   });
 });
+
+describe('EMAIL_AUTENTICACAO', () => {
+  it('modo código (padrão) liga sem segredo; modo aplicativo exige segredo', async () => {
+    const { emailLigado } = await import('../src/config.js');
+    const contas = JSON.stringify([{ apelido: 'wta', endereco: 'dono@wta.exemplo' }]);
+    expect(emailLigado(lerConfig({ ...BASE, MS_CLIENT_ID: 'id', EMAIL_CONTAS: contas }))).toBe(true);
+    expect(emailLigado(lerConfig({ ...BASE, MS_CLIENT_ID: 'id', EMAIL_CONTAS: contas, EMAIL_AUTENTICACAO: 'aplicativo' }))).toBe(false);
+  });
+});

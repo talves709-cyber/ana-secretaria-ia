@@ -1,6 +1,8 @@
 import { emailLigado, lerConfig } from './config.js';
 import { lerTodasAsContas, sincronizarContas } from './email-leitor.js';
-import { GraphSomenteLeitura } from './graph.js';
+import { GraphSomenteLeitura, tokenDeAplicativo } from './graph.js';
+import { LoginMicrosoft } from './microsoft-login.js';
+import { registrarPainelEmail } from './painel-email.js';
 import { criarDb } from './db.js';
 import { Evolution } from './evolution.js';
 import { aplicarComando } from './acoes.js';
@@ -238,21 +240,31 @@ workerAna?.on('failed', (job, erro) => console.error(`Ciclo da Ana falhou (tenta
 const leituraEmailLigada = emailLigado(config);
 const filaEmail = criarFila(FILA_EMAIL, config.REDIS_URL);
 let workerEmail: ReturnType<typeof criarWorker> | null = null;
+const ordemEmail = config.EMAIL_CONTAS.map((c) => c.apelido);
+const modoEmail = config.EMAIL_AUTENTICACAO;
+const loginMicrosoft =
+  leituraEmailLigada && modoEmail === 'codigo'
+    ? new LoginMicrosoft({ db, clientId: config.MS_CLIENT_ID!, segredo: config.SESSAO_SEGREDO })
+    : null;
 if (leituraEmailLigada) {
   await sincronizarContas(db, config.EMAIL_CONTAS);
-  const graph = new GraphSomenteLeitura({ clientId: config.MS_CLIENT_ID!, clientSecret: config.MS_CLIENT_SECRET! });
-  const ordem = config.EMAIL_CONTAS.map((c) => c.apelido);
+  const graph = new GraphSomenteLeitura({
+    obterToken: loginMicrosoft
+      ? loginMicrosoft.fonteToken()
+      : tokenDeAplicativo({ clientId: config.MS_CLIENT_ID!, clientSecret: config.MS_CLIENT_SECRET! }),
+  });
+  const ordem = ordemEmail;
   await agendarLeituraEmail(filaEmail, config.EMAIL_INTERVALO_MIN);
   workerEmail = criarWorker(FILA_EMAIL, config.REDIS_URL, 1, async () => {
-    for (const r of await lerTodasAsContas(db, graph, ordem, config.EMAIL_HISTORICO_DIAS)) {
+    for (const r of await lerTodasAsContas(db, graph, ordem, config.EMAIL_HISTORICO_DIAS, modoEmail)) {
       if (r.erro) console.error(`E-mail ${r.apelido}: ${r.erro}`);
       else if (r.novos) console.log(`E-mail ${r.apelido}: ${r.novos} novos`);
     }
   });
-  console.log(`Leitura de e-mail ligada (somente leitura): ${ordem.join(', ')}, a cada ${config.EMAIL_INTERVALO_MIN} min`);
+  console.log(`Leitura de e-mail ligada (somente leitura, modo ${modoEmail}): ${ordem.join(', ')}, a cada ${config.EMAIL_INTERVALO_MIN} min`);
 } else {
   await removerLeituraEmail(filaEmail);
-  console.log('Leitura de e-mail desligada: defina MS_CLIENT_ID, MS_CLIENT_SECRET e EMAIL_CONTAS para ligar');
+  console.log('Leitura de e-mail desligada: defina MS_CLIENT_ID e EMAIL_CONTAS para ligar');
 }
 
 const servidor = criarServidor({
@@ -278,6 +290,13 @@ registrarPainel(servidor, {
 registrarPainelCrm(servidor, {
   sessaoSegredo: config.SESSAO_SEGREDO,
   acoes: { db, enviarAprovado: (id) => enviarAprovado(db, canalWhatsApp, id), agora: () => new Date() },
+});
+
+registrarPainelEmail(servidor, {
+  sessaoSegredo: config.SESSAO_SEGREDO,
+  db,
+  login: loginMicrosoft,
+  ordem: ordemEmail,
 });
 
 await servidor.listen({ host: '0.0.0.0', port: config.PORT });
