@@ -6,6 +6,7 @@ export const FILA_CLASSIFICAR = 'classificar';
 export const FILA_ESPECIALISTA = 'especialista';
 export const FILA_COMANDOS = 'comandos';
 export const FILA_ANA = 'ana';
+export const FILA_EMAIL = 'email';
 
 /** Intervalo do ciclo em que a Ana junta os pedidos novos e avisa o Thiago. */
 export const INTERVALO_CICLO_ANA_MS = 5 * 60_000;
@@ -76,4 +77,32 @@ export async function agendarCicloAna(fila: Pick<Queue, 'upsertJobScheduler'>) {
 /** Recurso desligado: tira o job repetido do Redis, para não acumular jobs sem worker. */
 export async function removerCicloAna(fila: Pick<Queue, 'removeJobScheduler'>) {
   await fila.removeJobScheduler(AGENDADOR_CICLO_ANA);
+}
+
+const AGENDADOR_EMAIL = 'ler-email';
+
+/** Registra (ou atualiza) a leitura periódica de e-mail. */
+export async function agendarLeituraEmail(fila: Pick<Queue, 'upsertJobScheduler'>, intervaloMin: number) {
+  await fila.upsertJobScheduler(AGENDADOR_EMAIL, { every: intervaloMin * 60_000 }, { name: 'ler' });
+}
+
+/** Leitura de e-mail desligada: tira o job repetido do Redis. */
+export async function removerLeituraEmail(fila: Pick<Queue, 'removeJobScheduler'>) {
+  await fila.removeJobScheduler(AGENDADOR_EMAIL);
+}
+
+const AGENDADOR_RESUMO = 'resumo';
+
+/** Resumo executivo em dias de semana no horário dado ("HH:MM", São Paulo). Feriados são pulados no envio. */
+export async function agendarResumo(fila: Pick<Queue, 'upsertJobScheduler'>, horario: string) {
+  const [hora, minuto] = horario.split(':').map(Number);
+  await fila.upsertJobScheduler(
+    AGENDADOR_RESUMO,
+    { pattern: `${minuto} ${hora} * * 1-5`, tz: 'America/Sao_Paulo' },
+    { name: 'resumo' },
+  );
+}
+
+export async function removerResumo(fila: Pick<Queue, 'removeJobScheduler'>) {
+  await fila.removeJobScheduler(AGENDADOR_RESUMO);
 }

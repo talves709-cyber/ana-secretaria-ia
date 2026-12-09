@@ -61,3 +61,6 @@ Retenção: 3 a 4 meses. Painel web com resumo diário. A Ana só responde depoi
 | 4.9 | Parte 3: resumos 8h30 e 18h, cobranças, rotinas | livre | a fazer | |
 | 4.10 | Parte 4: e-mail e mesclagem de clientes duplicados | livre | a fazer | depende de autorização Microsoft (TI) |
 | 4.11 | Parte 5: reuniões; Parte 6: GEO/SEO | livre | a fazer | |
+| 4.14 | Pausar a análise do WhatsApp (e-mail primeiro); religar na Fase 2 com `WHATSAPP_ANALISE=ligada` | claude | em revisão | captura continua, IA parada |
+| 4.13 | Resumo executivo diário 7h30 pelo WhatsApp (por empresa: urgentes, prazos, follow-ups, e-mails) | claude | em revisão | sem IA e sem credencial nova; `RESUMO_HORARIO` |
+| 4.12 | Parte 4 MVP: leitor Microsoft 365 SOMENTE LEITURA (Graph, delta, 3 caixas) | claude | em revisão | falta a TI autorizar (docs/MICROSOFT-365.md); branch `claude/project-thread-t0t7rx`; migração `004`; só GET, permissão `Mail.Read` de aplicação restrita às caixas do Thiago |

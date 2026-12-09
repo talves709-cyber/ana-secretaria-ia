@@ -1,4 +1,6 @@
-import { lerConfig } from './config.js';
+import { emailLigado, lerConfig } from './config.js';
+import { lerTodasAsContas, sincronizarContas } from './email-leitor.js';
+import { GraphSomenteLeitura } from './graph.js';
 import { criarDb } from './db.js';
 import { Evolution } from './evolution.js';
 import { aplicarComando } from './acoes.js';
@@ -11,16 +13,22 @@ import { registrarUsoSeguro, gastoDoMes, situacaoLimite } from './uso-ia.js';
 import { analisarConversa, perguntarEspecialista } from './especialista.js';
 import { baseDaEmpresa, carregarBloco, exemplosDaEmpresa, nomeDaEmpresa, transacaoDoEspecialista } from './especialista-dados.js';
 import { avisarUrgente, cicloAna, type DepsAna } from './ana.js';
+import { enviarResumoDoDia } from './resumo.js';
 import { demandasAbertasDaConversa } from './demandas.js';
 import {
   agendarClassificacao,
   agendarCicloAna,
+  agendarResumo,
+  removerResumo,
   criarFila,
   criarWorker,
   FILA_ANA,
   FILA_CLASSIFICAR,
   FILA_COMANDOS,
+  FILA_EMAIL,
   FILA_ESPECIALISTA,
+  agendarLeituraEmail,
+  removerLeituraEmail,
   FILA_EVENTOS,
   removerCicloAna,
   type JobClassificar,
@@ -66,11 +74,14 @@ const depsAna: DepsAna = {
 
 const filaClassificar = criarFila<JobClassificar>(FILA_CLASSIFICAR, config.REDIS_URL);
 const filaEspecialista = criarFila<JobEspecialista>(FILA_ESPECIALISTA, config.REDIS_URL);
-const classificacaoLigada = Boolean(config.ANTHROPIC_API_KEY);
+const analisePausada = config.WHATSAPP_ANALISE === 'pausada';
+const classificacaoLigada = Boolean(config.ANTHROPIC_API_KEY) && !analisePausada;
 console.log(
   classificacaoLigada
     ? `Classificação ligada: ${config.CLAUDE_MODELO}, esforço ${config.CLAUDE_ESFORCO}`
-    : 'Classificação desligada: defina ANTHROPIC_API_KEY para ligar',
+    : analisePausada
+      ? 'Análise do WhatsApp PAUSADA (WHATSAPP_ANALISE=pausada): mensagens continuam gravadas, sem IA'
+      : 'Classificação desligada: defina ANTHROPIC_API_KEY para ligar',
 );
 
 const fila = criarFila<JobEvento>(FILA_EVENTOS, config.REDIS_URL);
@@ -197,19 +208,52 @@ workerComandos?.on('failed', (job, erro) =>
 const filaAna = comandosLigados ? criarFila(FILA_ANA, config.REDIS_URL) : null;
 if (filaAna) {
   await agendarCicloAna(filaAna);
+  // Resumo executivo do dia (só para o Thiago, sem IA): RESUMO_HORARIO vazio desliga.
+  if (config.RESUMO_HORARIO) {
+    await agendarResumo(filaAna, config.RESUMO_HORARIO);
+    console.log(`Resumo executivo ligado: dias úteis às ${config.RESUMO_HORARIO}`);
+  } else {
+    await removerResumo(filaAna);
+  }
 } else {
-  // Desligado: remove o agendador de uma subida anterior, senão os jobs se acumulam no Redis sem worker.
+  // Desligado: remove os agendadores de uma subida anterior, senão os jobs se acumulam no Redis sem worker.
   const filaAntiga = criarFila(FILA_ANA, config.REDIS_URL);
   await removerCicloAna(filaAntiga);
+  await removerResumo(filaAntiga);
   await filaAntiga.close();
 }
 const workerAna = comandosLigados
-  ? criarWorker(FILA_ANA, config.REDIS_URL, 1, async () => {
+  ? criarWorker(FILA_ANA, config.REDIS_URL, 1, async (job) => {
+      if (job.name === 'resumo') {
+        if (await enviarResumoDoDia(depsAna)) console.log('Resumo executivo enviado');
+        return;
+      }
       const n = await cicloAna(depsAna);
       if (n) console.log(`Ana avisou ${n} pedidos`);
     })
   : null;
 workerAna?.on('failed', (job, erro) => console.error(`Ciclo da Ana falhou (tentativa ${job?.attemptsMade}): ${erro.message}`));
+
+// E-mail Microsoft 365, SOMENTE LEITURA: liga com MS_CLIENT_ID, MS_CLIENT_SECRET e EMAIL_CONTAS.
+const leituraEmailLigada = emailLigado(config);
+const filaEmail = criarFila(FILA_EMAIL, config.REDIS_URL);
+let workerEmail: ReturnType<typeof criarWorker> | null = null;
+if (leituraEmailLigada) {
+  await sincronizarContas(db, config.EMAIL_CONTAS);
+  const graph = new GraphSomenteLeitura({ clientId: config.MS_CLIENT_ID!, clientSecret: config.MS_CLIENT_SECRET! });
+  const ordem = config.EMAIL_CONTAS.map((c) => c.apelido);
+  await agendarLeituraEmail(filaEmail, config.EMAIL_INTERVALO_MIN);
+  workerEmail = criarWorker(FILA_EMAIL, config.REDIS_URL, 1, async () => {
+    for (const r of await lerTodasAsContas(db, graph, ordem, config.EMAIL_HISTORICO_DIAS)) {
+      if (r.erro) console.error(`E-mail ${r.apelido}: ${r.erro}`);
+      else if (r.novos) console.log(`E-mail ${r.apelido}: ${r.novos} novos`);
+    }
+  });
+  console.log(`Leitura de e-mail ligada (somente leitura): ${ordem.join(', ')}, a cada ${config.EMAIL_INTERVALO_MIN} min`);
+} else {
+  await removerLeituraEmail(filaEmail);
+  console.log('Leitura de e-mail desligada: defina MS_CLIENT_ID, MS_CLIENT_SECRET e EMAIL_CONTAS para ligar');
+}
 
 const servidor = criarServidor({
   token: config.WEBHOOK_TOKEN,
@@ -250,11 +294,13 @@ async function encerrar() {
   await workerEspecialista?.close();
   await workerComandos?.close();
   await workerAna?.close();
+  await workerEmail?.close();
   await fila.close();
   await filaClassificar.close();
   await filaEspecialista.close();
   await filaComandos?.close();
   await filaAna?.close();
+  await filaEmail.close();
   await db.end();
   process.exit(0);
 }
