@@ -74,11 +74,14 @@ const depsAna: DepsAna = {
 
 const filaClassificar = criarFila<JobClassificar>(FILA_CLASSIFICAR, config.REDIS_URL);
 const filaEspecialista = criarFila<JobEspecialista>(FILA_ESPECIALISTA, config.REDIS_URL);
-const classificacaoLigada = Boolean(config.ANTHROPIC_API_KEY);
+const analisePausada = config.WHATSAPP_ANALISE === 'pausada';
+const classificacaoLigada = Boolean(config.ANTHROPIC_API_KEY) && !analisePausada;
 console.log(
   classificacaoLigada
     ? `Classificação ligada: ${config.CLAUDE_MODELO}, esforço ${config.CLAUDE_ESFORCO}`
-    : 'Classificação desligada: defina ANTHROPIC_API_KEY para ligar',
+    : analisePausada
+      ? 'Análise do WhatsApp PAUSADA (WHATSAPP_ANALISE=pausada): mensagens continuam gravadas, sem IA'
+      : 'Classificação desligada: defina ANTHROPIC_API_KEY para ligar',
 );
 
 const fila = criarFila<JobEvento>(FILA_EVENTOS, config.REDIS_URL);

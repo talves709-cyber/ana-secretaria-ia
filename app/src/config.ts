@@ -39,6 +39,10 @@ const esquema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
   // Sem chave, a Ana só grava as mensagens e não classifica.
   ANTHROPIC_API_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
+  // Pausa reversível da análise do WhatsApp (decisão do Thiago em 2026-12-09: e-mail primeiro,
+  // WhatsApp volta na Fase 2). Pausada, a Ana continua GRAVANDO as mensagens (sem custo de IA),
+  // mas não classifica nem monta demandas. Para religar: WHATSAPP_ANALISE=ligada.
+  WHATSAPP_ANALISE: z.enum(['ligada', 'pausada']).default('pausada'),
   CLAUDE_MODELO: z.string().default('claude-haiku-5-5'),
   CLAUDE_ESFORCO: z.enum(['low', 'medium', 'high']).default('low'),
   CLAUDE_MODELO_ESPECIALISTA: z.string().default('claude-opus-5-5'),

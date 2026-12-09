@@ -72,3 +72,11 @@ describe('RESUMO_HORARIO', () => {
     expect(() => lerConfig({ ...BASE, RESUMO_HORARIO: '7h30' })).toThrow(/RESUMO_HORARIO/);
   });
 });
+
+describe('WHATSAPP_ANALISE', () => {
+  it('fica pausada por padrão e religa com "ligada"', () => {
+    expect(lerConfig(BASE).WHATSAPP_ANALISE).toBe('pausada');
+    expect(lerConfig({ ...BASE, WHATSAPP_ANALISE: 'ligada' }).WHATSAPP_ANALISE).toBe('ligada');
+    expect(() => lerConfig({ ...BASE, WHATSAPP_ANALISE: 'sim' })).toThrow(/WHATSAPP_ANALISE/);
+  });
+});
