@@ -70,7 +70,7 @@ const esquema = z.object({
     .optional()
     .transform((v) => (v === undefined ? '07:30' : v.trim() || undefined))
     .refine((v) => v === undefined || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), 'use HH:MM, ex.: 07:30'),
-  // E-mail Microsoft 365 SOMENTE LEITURA. Sem as três variáveis, a leitura fica desligada.
+  // E-mail Microsoft 365 SOMENTE LEITURA. Sem MS_CLIENT_ID e EMAIL_CONTAS, a leitura fica desligada.
   MS_CLIENT_ID: z.string().optional().transform((v) => v?.trim() || undefined),
   MS_CLIENT_SECRET: z.string().optional().transform((v) => v?.trim() || undefined),
   EMAIL_CONTAS: z
@@ -87,6 +87,9 @@ const esquema = z.object({
       }
       return z.NEVER;
     }),
+  // codigo: o Thiago entra pelo celular (microsoft.com/devicelogin) em /painel/email, sem segredo.
+  // aplicativo: a TI libera o app por RBAC do Exchange e o app usa MS_CLIENT_SECRET.
+  EMAIL_AUTENTICACAO: z.enum(['codigo', 'aplicativo']).default('codigo'),
   EMAIL_INTERVALO_MIN: z.coerce.number().int().min(1).default(5),
   // Na primeira leitura de cada caixa, busca só os últimos N dias (decisão: 3 meses).
   EMAIL_HISTORICO_DIAS: z.coerce.number().int().min(1).max(365).default(90),
@@ -99,7 +102,8 @@ export type Config = z.infer<typeof esquema>;
 
 /** Leitura de e-mail ligada só com app do Entra configurado e ao menos uma conta. */
 export function emailLigado(c: Config): boolean {
-  return Boolean(c.MS_CLIENT_ID && c.MS_CLIENT_SECRET && c.EMAIL_CONTAS.length > 0);
+  if (!c.MS_CLIENT_ID || c.EMAIL_CONTAS.length === 0) return false;
+  return c.EMAIL_AUTENTICACAO === 'codigo' || Boolean(c.MS_CLIENT_SECRET);
 }
 
 export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {

@@ -1,8 +1,8 @@
-// Testa a conexão SOMENTE LEITURA com cada caixa configurada em EMAIL_CONTAS.
+// Testa a conexão SOMENTE LEITURA com cada caixa configurada em EMAIL_CONTAS (modo aplicativo).
 // Uso (na VPS, dentro do serviço app): npm run email:testar
 // Mostra só contagens e os 3 assuntos mais recentes; não grava nada no banco.
 import { lerConfig } from '../src/config.js';
-import { ErroGraph, GRAPH_BASE, GraphSomenteLeitura } from '../src/graph.js';
+import { ErroGraph, GRAPH_BASE, GraphSomenteLeitura, tokenDeAplicativo } from '../src/graph.js';
 
 const DICAS: Record<string, string> = {
   AADSTS700016: 'o app da Ana não existe neste locatário: falta o consentimento do administrador (link em docs/MICROSOFT-365.md)',
@@ -14,11 +14,17 @@ const DICAS: Record<string, string> = {
 };
 
 const config = lerConfig();
+if (config.EMAIL_AUTENTICACAO === 'codigo') {
+  console.log('Modo código: conecte e veja o estado de cada conta em /painel/email.');
+  process.exit(0);
+}
 if (!config.MS_CLIENT_ID || !config.MS_CLIENT_SECRET || config.EMAIL_CONTAS.length === 0) {
   console.error('Defina MS_CLIENT_ID, MS_CLIENT_SECRET e EMAIL_CONTAS.');
   process.exit(1);
 }
-const graph = new GraphSomenteLeitura({ clientId: config.MS_CLIENT_ID, clientSecret: config.MS_CLIENT_SECRET });
+const graph = new GraphSomenteLeitura({
+  obterToken: tokenDeAplicativo({ clientId: config.MS_CLIENT_ID, clientSecret: config.MS_CLIENT_SECRET }),
+});
 let falhas = 0;
 for (const conta of config.EMAIL_CONTAS) {
   const locatario = conta.locatario || conta.endereco.split('@')[1]!;
